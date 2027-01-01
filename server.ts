@@ -29,6 +29,7 @@ import {
   users,
 } from './src/db/schema.ts';
 import {
+  looksLikeJwt,
   requireAuth,
   requireRole,
   resolveFirebaseUser,
@@ -368,8 +369,8 @@ app.post('/api/auth/login', async (req: Request, res: Response) => {
 app.post('/api/auth/firebase', async (req: Request, res: Response) => {
   const authHeader = req.headers.authorization;
   const idToken = authHeader?.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
-  if (!idToken) {
-    res.status(401).json({ error: 'Missing Google sign-in token.' });
+  if (!idToken || !looksLikeJwt(idToken)) {
+    res.status(401).json({ error: 'Invalid or missing Google sign-in token. Please try signing in again.' });
     return;
   }
 
@@ -410,7 +411,8 @@ app.post('/api/auth/firebase', async (req: Request, res: Response) => {
       serverTimestamp: now.toISOString(),
     });
   } catch (error) {
-    console.error('Firebase auth error:', error);
+    const errCode = (error as { code?: string })?.code || 'unknown';
+    console.warn(`Firebase auth rejected (${errCode})`);
     res.status(401).json({ error: 'Invalid or expired Google sign-in token.' });
   }
 });

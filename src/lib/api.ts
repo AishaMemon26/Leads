@@ -42,8 +42,10 @@ export async function apiFetch<T = Record<string, unknown>>(
   if (inMemorySessionToken) {
     headers.set('Authorization', `Bearer ${inMemorySessionToken}`);
   } else if (authMode === 'firebase' && auth.currentUser) {
-    const idToken = await auth.currentUser.getIdToken();
-    headers.set('Authorization', `Bearer ${idToken}`);
+    const idToken = await auth.currentUser.getIdToken(false);
+    if (idToken) {
+      headers.set('Authorization', `Bearer ${idToken}`);
+    }
   }
 
   const response = await fetch(path, {
@@ -64,9 +66,11 @@ export async function apiFetch<T = Record<string, unknown>>(
         ? data.error
         : response.status === 401
           ? 'Please sign in to continue.'
-          : response.status >= 500
-            ? 'Database connection error. Changes were not saved—please retry.'
-            : `Request failed (${response.status}).`;
+          : response.status === 404
+            ? 'The backend API could not be reached on this URL. Please open the active app URL or re-publish the app so the server routes are running.'
+            : response.status >= 500
+              ? 'Database connection error. Changes were not saved—please retry.'
+              : `Request failed (${response.status}).`;
     throw new ApiError(msg, response.status, data);
   }
 
@@ -79,8 +83,10 @@ export async function downloadAuthenticatedFile(path: string, fallbackFileName: 
   if (inMemorySessionToken) {
     headers.set('Authorization', `Bearer ${inMemorySessionToken}`);
   } else if (authMode === 'firebase' && auth.currentUser) {
-    const idToken = await auth.currentUser.getIdToken();
-    headers.set('Authorization', `Bearer ${idToken}`);
+    const idToken = await auth.currentUser.getIdToken(false);
+    if (idToken) {
+      headers.set('Authorization', `Bearer ${idToken}`);
+    }
   }
 
   const response = await fetch(path, { headers, credentials: 'include' });

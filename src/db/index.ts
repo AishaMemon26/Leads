@@ -14,11 +14,13 @@ export const createPool = () => {
       password: process.env['SQL_PASSWORD'],
       database: process.env['SQL_DB_NAME'],
       max: 10,
+      idleTimeoutMillis: 20000,
       connectionTimeoutMillis: 15000,
+      allowExitOnIdle: true,
     });
 
     global._postgresPool.on('error', (err) => {
-      console.error('Unexpected error on idle SQL pool client:', err);
+      console.warn('Idle SQL pool connection closed:', err instanceof Error ? err.message : 'Unknown error');
     });
   }
   return global._postgresPool;

@@ -102,7 +102,15 @@ export async function authenticateSessionToken(rawToken: string): Promise<Authen
   };
 }
 
+export function looksLikeJwt(token: string): boolean {
+  if (!token || token.length < 100) return false;
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  return /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(token);
+}
+
 export async function resolveFirebaseUser(idToken: string): Promise<AuthenticatedUser | null> {
+  if (!looksLikeJwt(idToken)) return null;
   const decoded = await adminAuth.verifyIdToken(idToken);
   const email = (decoded.email || '').trim().toLowerCase();
   if (!email) return null;
@@ -178,6 +186,10 @@ export const requireAuth = async (
             return;
           }
         } else {
+          if (!looksLikeJwt(token)) {
+            res.status(401).json({ error: 'Invalid or expired authentication token.' });
+            return;
+          }
           // JWT format: verify cryptographically as Firebase ID token
           try {
             const firebaseUser = await resolveFirebaseUser(token);
