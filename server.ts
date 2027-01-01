@@ -3,6 +3,7 @@ import express, { type Request, type Response } from 'express';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   and,
   asc,
@@ -17,7 +18,6 @@ import {
   sql,
 } from 'drizzle-orm';
 import { z } from 'zod';
-import { createServer as createViteServer } from 'vite';
 import { db } from './src/db/index.ts';
 import {
   auditLogs,
@@ -2464,9 +2464,14 @@ app.all('/api/*', (_req: Request, res: Response) => {
 // =============================================================================
 async function startServer() {
   const httpServer = createServer(app);
+  const currentDir = path.dirname(fileURLToPath(import.meta.url));
+  const distDir = fs.existsSync(path.resolve(process.cwd(), 'dist'))
+    ? path.resolve(process.cwd(), 'dist')
+    : path.resolve(currentDir, 'dist');
   const isProd = process.env.NODE_ENV === 'production';
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -2475,14 +2480,13 @@ async function startServer() {
       appType: 'spa',
     });
     app.use(vite.middlewares);
+  } else if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'));
-      });
-    }
+    console.warn(`Production dist directory not found at ${distDir}`);
   }
 
   const port = Number(process.env.PORT || 3000);
