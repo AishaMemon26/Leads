@@ -72,6 +72,11 @@ export function SettingsView({
   const [newPassword, setNewPassword] = useState('');
   const [savingUser, setSavingUser] = useState(false);
 
+  // Admin set password for another team member
+  const [resetUserId, setResetUserId] = useState<number | null>(null);
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [savingReset, setSavingReset] = useState(false);
+
   // Password change
   const [currentPassword, setCurrentPassword] = useState('');
   const [updatedPassword, setUpdatedPassword] = useState('');
@@ -348,30 +353,88 @@ export function SettingsView({
 
         <div className="divide-y divide-[#EEF3F9]">
           {team.map((m) => (
-            <div key={m.id} className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[13px]">
-              <div>
-                <div className="font-semibold text-[#020B2D]">
-                  {m.fullName}
-                  {m.id === currentUser.id ? <span className="text-[11.5px] font-normal text-[#007594] ml-2">(You)</span> : null}
+            <div key={m.id} className="px-5 py-3.5 space-y-2.5 text-[13px]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="font-semibold text-[#020B2D]">
+                    {m.fullName}
+                    {m.id === currentUser.id ? <span className="text-[11.5px] font-normal text-[#007594] ml-2">(You)</span> : null}
+                  </div>
+                  <div className="text-[12.5px] text-[#647690]">
+                    {m.email} · {m.role.toUpperCase()} · {m.hasPassword ? 'Password & Google' : 'Google Sign-In'} · {m.isActive ? 'Active' : 'Deactivated'}
+                  </div>
                 </div>
-                <div className="text-[12.5px] text-[#647690]">
-                  {m.email} · {m.role.toUpperCase()} · {m.isActive ? 'Active' : 'Deactivated'}
+                <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#647690]">
+                  <span className="font-mono tabular-nums">
+                    Last login: {m.lastLoginAt ? formatDateTime(m.lastLoginAt) : 'Never'}
+                  </span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetUserId(resetUserId === m.id ? null : m.id);
+                        setResetPasswordValue('');
+                      }}
+                      className="font-medium text-[#007594] hover:underline cursor-pointer"
+                    >
+                      {resetUserId === m.id ? 'Cancel' : m.hasPassword ? 'Reset password' : 'Set password'}
+                    </button>
+                  )}
+                  {isAdmin && m.id !== currentUser.id && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleUserActive(m)}
+                      className={`font-medium cursor-pointer ${m.isActive ? 'text-red-700 hover:underline' : 'text-[#067647] hover:underline'}`}
+                    >
+                      {m.isActive ? 'Deactivate' : 'Activate'}
+                    </button>
+                  )}
                 </div>
               </div>
-              <div className="flex items-center gap-4 text-[12px] text-[#647690]">
-                <span className="font-mono tabular-nums">
-                  Last login: {m.lastLoginAt ? formatDateTime(m.lastLoginAt) : 'Never'}
-                </span>
-                {isAdmin && m.id !== currentUser.id && (
+              {isAdmin && resetUserId === m.id && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    if (resetPasswordValue.length < 8) {
+                      onNotify('error', 'Password must be at least 8 characters.');
+                      return;
+                    }
+                    setSavingReset(true);
+                    try {
+                      await apiFetch(`/api/users/${m.id}`, {
+                        method: 'PATCH',
+                        body: JSON.stringify({ newPassword: resetPasswordValue }),
+                      });
+                      setResetUserId(null);
+                      setResetPasswordValue('');
+                      onNotify('success', `Password updated for ${m.email}.`);
+                      loadAll();
+                    } catch (err) {
+                      onNotify('error', err instanceof Error ? err.message : 'Unable to set password.');
+                    } finally {
+                      setSavingReset(false);
+                    }
+                  }}
+                  className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 pt-1"
+                >
+                  <input
+                    type="password"
+                    required
+                    minLength={8}
+                    value={resetPasswordValue}
+                    onChange={(e) => setResetPasswordValue(e.target.value)}
+                    placeholder={`New password for ${m.email} (min 8 characters)`}
+                    className="h-9 px-3 rounded-lg border border-[#CFDCEB] bg-[#F9FBFD] text-[13px] flex-1"
+                  />
                   <button
-                    type="button"
-                    onClick={() => handleToggleUserActive(m)}
-                    className={`font-medium cursor-pointer ${m.isActive ? 'text-red-700 hover:underline' : 'text-[#067647] hover:underline'}`}
+                    type="submit"
+                    disabled={savingReset}
+                    className="h-9 px-4 rounded-lg bg-[#020B2D] hover:bg-[#0A1845] text-white text-[12.5px] font-semibold cursor-pointer disabled:opacity-60"
                   >
-                    {m.isActive ? 'Deactivate' : 'Activate'}
+                    {savingReset ? 'Saving…' : 'Save Password'}
                   </button>
-                )}
-              </div>
+                </form>
+              )}
             </div>
           ))}
         </div>

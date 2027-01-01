@@ -10,8 +10,8 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { apiFetch, clearInMemorySession } from './lib/api.ts';
-import { signOutFirebase } from './lib/firebase.ts';
+import { apiFetch, clearInMemorySession, setInMemorySession } from './lib/api.ts';
+import { auth, signOutFirebase } from './lib/firebase.ts';
 import { formatTimeShort } from './lib/formatters.ts';
 import type { AuthUser, ClientRecord } from './shared/crm-constants.ts';
 import { AuditLogsView } from './components/AuditLogsView.tsx';
@@ -58,21 +58,40 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toast]);
 
-  // Restore active cookie session on load
+  // Restore active cookie session or Firebase Google Sign-In session on load
   useEffect(() => {
     let active = true;
-    apiFetch<{ user: AuthUser; serverTimestamp: string }>('/api/auth/me')
-      .then((res) => {
+    async function restoreSession() {
+      try {
+        const res = await apiFetch<{ user: AuthUser; serverTimestamp: string }>('/api/auth/me');
         if (!active) return;
         setUser(res.user);
         setLastSyncAt(res.serverTimestamp);
-      })
-      .catch(() => {
-        if (active) setUser(null);
-      })
-      .finally(() => {
-        if (active) setAuthChecking(false);
-      });
+        return;
+      } catch {
+        // Fall through to check Firebase Google Sign-In state
+      }
+
+      try {
+        await auth.authStateReady();
+        if (auth.currentUser) {
+          setInMemorySession(null, 'firebase');
+          const res = await apiFetch<{ user: AuthUser; serverTimestamp: string }>('/api/auth/me');
+          if (!active) return;
+          setUser(res.user);
+          setLastSyncAt(res.serverTimestamp);
+          return;
+        }
+      } catch {
+        clearInMemorySession();
+      }
+
+      if (active) setUser(null);
+    }
+
+    restoreSession().finally(() => {
+      if (active) setAuthChecking(false);
+    });
     return () => {
       active = false;
     };

@@ -130,28 +130,31 @@ export async function resolveFirebaseUser(idToken: string): Promise<Authenticate
   const user = existingRows[0];
   if (!user.isActive) return null;
 
-  // Link Firebase UID cleanly if placeholder or first Google login
-  if (user.uid !== decoded.uid && (user.uid.startsWith('google:') || !user.uid.startsWith('local:'))) {
-    await db
-      .update(users)
-      .set({
-        uid: decoded.uid,
-        fullName: decoded.name || user.fullName,
-        lastLoginAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, user.id));
-  }
+  // Link Firebase UID cleanly if placeholder or first Google login and refresh lastLoginAt
+  const shouldLinkUid =
+    user.uid !== decoded.uid && (user.uid.startsWith('google:') || !user.uid.startsWith('local:'));
+  const nextUid = shouldLinkUid ? decoded.uid : user.uid;
+  const nextName = shouldLinkUid && decoded.name ? decoded.name : user.fullName;
+  const now = new Date();
+
+  await db
+    .update(users)
+    .set({
+      ...(shouldLinkUid ? { uid: nextUid, fullName: nextName } : {}),
+      lastLoginAt: now,
+      updatedAt: now,
+    })
+    .where(eq(users.id, user.id));
 
   return {
     id: user.id,
-    uid: user.uid,
+    uid: nextUid,
     email: user.email,
-    fullName: user.fullName,
+    fullName: nextName,
     role: (user.role as UserRole) || 'sales',
     isActive: user.isActive,
     tenantId: user.tenantId || DEFAULT_TENANT_ID,
-    lastLoginAt: user.lastLoginAt,
+    lastLoginAt: now,
     authProvider: 'google',
   };
 }
