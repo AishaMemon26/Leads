@@ -1,0 +1,6 @@
+{
+  "name": "TAQVION HMS — I-Hub Client Lead Management",
+  "description": "Centralized PostgreSQL-backed CRM and lead management system for TAQVION Premium HMS I-Hub event clients, hospitals, and doctors.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
